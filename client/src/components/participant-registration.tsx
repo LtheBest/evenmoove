@@ -88,14 +88,13 @@ export function ParticipantRegistration() {
                   <CardTitle className="text-lg">Informations passager</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="departure">Adresse de départ</Label>
-                    <Input
-                      id="departure"
-                      placeholder="45 Avenue des Champs-Élysées, Paris"
-                      data-testid="input-passenger-departure"
-                    />
-                  </div>
+                  <AddressAutocomplete
+                    label="Adresse de départ"
+                    value={departureAddress}
+                    onChange={setDepartureAddress}
+                    placeholder="Commencez à taper votre adresse..."
+                    required
+                  />
                   <div className="p-3 bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800 rounded-md">
                     <p className="text-sm text-blue-900 dark:text-blue-100">
                       Nous vous mettrons en relation avec les conducteurs disponibles dans votre zone
@@ -111,35 +110,53 @@ export function ParticipantRegistration() {
                   <CardTitle className="text-lg">Informations du trajet</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="driver-departure">Lieu de départ</Label>
-                    <Input
-                      id="driver-departure"
-                      placeholder="45 Avenue des Champs-Élysées, Paris"
-                      data-testid="input-driver-departure"
-                    />
-                  </div>
+                  <AddressAutocomplete
+                    label="Adresse de départ"
+                    value={departureAddress}
+                    onChange={setDepartureAddress}
+                    placeholder="Votre adresse de départ..."
+                    required
+                  />
+
+                  <AddressAutocomplete
+                    label="Adresse de destination"
+                    value={destinationAddress}
+                    onChange={setDestinationAddress}
+                    placeholder="Par défaut : lieu de l'événement"
+                  />
 
                   <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="departure-date">Date de départ</Label>
+                      <Input
+                        id="departure-date"
+                        type="date"
+                        data-testid="input-departure-date"
+                        required
+                      />
+                    </div>
                     <div className="space-y-2">
                       <Label htmlFor="departure-time">Heure de départ</Label>
                       <Input
                         id="departure-time"
                         type="time"
                         data-testid="input-departure-time"
+                        required
                       />
                     </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="available-seats">Places disponibles</Label>
-                      <Input
-                        id="available-seats"
-                        type="number"
-                        min="1"
-                        max="8"
-                        placeholder="3"
-                        data-testid="input-available-seats"
-                      />
-                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="available-seats">Places disponibles</Label>
+                    <Input
+                      id="available-seats"
+                      type="number"
+                      min="1"
+                      max="8"
+                      placeholder="3"
+                      data-testid="input-available-seats"
+                      required
+                    />
                   </div>
 
                   <div className="flex items-center space-x-2">
@@ -155,10 +172,39 @@ export function ParticipantRegistration() {
                   </div>
 
                   {wantsCompensation && (
-                    <div className="p-3 bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 rounded-md">
-                      <p className="text-sm text-amber-900 dark:text-amber-100">
-                        Vous pourrez vous arranger directement avec vos passagers (espèces, Lydia, Wero, etc.)
-                      </p>
+                    <div className="space-y-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="payment-method">Moyen de paiement préféré</Label>
+                        <Select value={paymentMethod} onValueChange={setPaymentMethod}>
+                          <SelectTrigger id="payment-method">
+                            <SelectValue placeholder="Sélectionnez un moyen de paiement" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="lydia">Lydia</SelectItem>
+                            <SelectItem value="paylib">Paylib</SelectItem>
+                            <SelectItem value="especes">Espèces</SelectItem>
+                            <SelectItem value="virement">Virement bancaire</SelectItem>
+                            <SelectItem value="autre">Autre</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="estimated-cost">Coût estimé (optionnel)</Label>
+                        <Input
+                          id="estimated-cost"
+                          type="text"
+                          placeholder="Ex: 10€ par personne"
+                          value={estimatedCost}
+                          onChange={(e) => setEstimatedCost(e.target.value)}
+                        />
+                      </div>
+
+                      <div className="p-3 bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 rounded-md">
+                        <p className="text-sm text-amber-900 dark:text-amber-100">
+                          Vous pourrez vous arranger directement avec vos passagers selon le moyen de paiement choisi
+                        </p>
+                      </div>
                     </div>
                   )}
                 </CardContent>

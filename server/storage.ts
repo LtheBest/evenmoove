@@ -1,6 +1,6 @@
 import { 
   companies, events, participants, rides, bookings, passengerRequests, 
-  messages, vehicles, notifications,
+  messages, vehicles, eventVehicles, notifications,
   type Company, type InsertCompany,
   type Event, type InsertEvent,
   type Participant, type InsertParticipant,
@@ -9,6 +9,7 @@ import {
   type PassengerRequest, type InsertPassengerRequest,
   type Message, type InsertMessage,
   type Vehicle, type InsertVehicle,
+  type EventVehicle, type InsertEventVehicle,
   type Notification, type InsertNotification,
 } from "@shared/schema";
 import { db } from "./db";
@@ -215,6 +216,25 @@ export class DatabaseStorage implements IStorage {
 
   async deleteVehicle(id: string): Promise<void> {
     await db.delete(vehicles).where(eq(vehicles.id, id));
+  }
+
+  // Event Vehicles
+  async getEventVehiclesByEvent(eventId: string): Promise<EventVehicle[]> {
+    return await db.select().from(eventVehicles).where(eq(eventVehicles.eventId, eventId));
+  }
+
+  async createEventVehicle(insertEventVehicle: InsertEventVehicle): Promise<EventVehicle> {
+    const [eventVehicle] = await db.insert(eventVehicles).values(insertEventVehicle).returning();
+    return eventVehicle;
+  }
+
+  async updateEventVehicle(id: string, data: Partial<EventVehicle>): Promise<EventVehicle> {
+    const [eventVehicle] = await db.update(eventVehicles).set(data).where(eq(eventVehicles.id, id)).returning();
+    return eventVehicle;
+  }
+
+  async deleteEventVehicle(id: string): Promise<void> {
+    await db.delete(eventVehicles).where(eq(eventVehicles.id, id));
   }
 
   // Notifications

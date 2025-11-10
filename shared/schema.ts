@@ -81,9 +81,13 @@ export const rides = pgTable("rides", {
   participantId: varchar("participant_id").notNull().references(() => participants.id, { onDelete: "cascade" }),
   eventId: varchar("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
   departureAddress: text("departure_address").notNull(),
+  destinationAddress: text("destination_address").notNull(), // Destination du trajet
+  departureDate: text("departure_date").notNull(), // Date de départ
   departureTime: text("departure_time").notNull(),
   availableSeats: integer("available_seats").notNull(),
   wantsCompensation: boolean("wants_compensation").default(false),
+  paymentMethod: text("payment_method"), // lydia, paylib, especes, autre
+  estimatedCost: text("estimated_cost"), // Coût estimé du trajet
   status: text("status").default("active"), // active, completed, cancelled
   createdAt: timestamp("created_at").defaultNow(),
 });
@@ -156,10 +160,11 @@ export type InsertMessage = z.infer<typeof insertMessageSchema>;
 export const vehicles = pgTable("vehicles", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   companyId: varchar("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
-  type: text("type").notNull(),
+  name: text("name").notNull(), // Nom/identification du véhicule
+  type: text("type").notNull(), // voiture, minibus, bus
+  registration: text("registration"), // Immatriculation
   capacity: integer("capacity").notNull(),
-  assignedDriver: text("assigned_driver"),
-  status: text("status").default("available"), // available, in_use
+  status: text("status").default("available"), // available, in_use, maintenance
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -170,6 +175,28 @@ export const insertVehicleSchema = createInsertSchema(vehicles).omit({
 
 export type Vehicle = typeof vehicles.$inferSelect;
 export type InsertVehicle = z.infer<typeof insertVehicleSchema>;
+
+// Véhicules affectés aux événements
+export const eventVehicles = pgTable("event_vehicles", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  eventId: varchar("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
+  vehicleId: varchar("vehicle_id").notNull().references(() => vehicles.id, { onDelete: "cascade" }),
+  assignedDriverId: varchar("assigned_driver_id").references(() => participants.id, { onDelete: "set null" }),
+  departureAddress: text("departure_address"), // Si différent de l'entreprise
+  availableSeats: integer("available_seats").notNull(),
+  isFree: boolean("is_free").default(true), // Gratuit ou payant
+  cost: text("cost"), // Coût si payant
+  status: text("status").default("available"), // available, full, departed
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertEventVehicleSchema = createInsertSchema(eventVehicles).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type EventVehicle = typeof eventVehicles.$inferSelect;
+export type InsertEventVehicle = z.infer<typeof insertEventVehicleSchema>;
 
 // Notifications
 export const notifications = pgTable("notifications", {

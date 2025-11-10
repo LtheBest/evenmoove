@@ -5,9 +5,11 @@ import Stripe from "stripe";
 import QRCode from "qrcode";
 import { storage } from "./storage";
 import { hashPassword, verifyPassword, generateToken, requireAuth, checkPlanLimit } from "./auth";
-import { insertCompanySchema, insertEventSchema, insertParticipantSchema, insertRideSchema, insertBookingSchema, insertPassengerRequestSchema, insertVehicleSchema, PLAN_LIMITS } from "@shared/schema";
+import { findMatchingRides, notifyMatchingPassengers, formatAddressWithCoordinates } from "./matching";
+import { insertCompanySchema, insertEventSchema, insertParticipantSchema, insertRideSchema, insertBookingSchema, insertPassengerRequestSchema, insertVehicleSchema, insertEventVehicleSchema, PLAN_LIMITS } from "@shared/schema";
 import { nanoid } from "nanoid";
 import sgMail from "@sendgrid/mail";
+import emailTemplates from "./email-templates";
 
 // Initialize Stripe
 if (!process.env.STRIPE_SECRET_KEY) {
@@ -48,6 +50,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ...data,
         password: hashedPassword,
       });
+
+      // Envoyer email de bienvenue
+      if (process.env.SENDGRID_API_KEY) {
+        try {
+          await sgMail.send({
+            to: company.email,
+            from: process.env.SENDGRID_FROM_EMAIL || 'noreply@teammove.com',
+            subject: `Bienvenue sur TEAMMOVE, ${company.name} !`,
+            html: emailTemplates.welcomeCompanyEmail(company.name),
+          });
+        } catch (emailError) {
+          console.error('Failed to send welcome email:', emailError);
+        }
+      }
 
       // Créer un customer Stripe si plan payant
       if (data.plan !== "decouverte") {
@@ -205,19 +221,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (data.participantEmails && data.participantEmails.length > 0 && process.env.SENDGRID_API_KEY) {
         const signupLink = `${process.env.BASE_URL || 'http://localhost:5000'}/event/${publicLink}/signup`;
         
-        const msg = {
-          to: data.participantEmails,
-          from: process.env.SENDGRID_FROM_EMAIL || 'noreply@teammove.com',
-          subject: `Invitation : ${event.name}`,
-          html: `
-            <h2>Vous êtes invité à ${event.name}</h2>
-            <p>Date : ${new Date(event.date).toLocaleDateString('fr-FR')} à ${event.time}</p>
-            <p>Lieu : ${event.location}</p>
-            <p><a href="${signupLink}">Inscrivez-vous ici</a></p>
-          `,
-        };
+        try {
+          const msg = {
+            to: data.participantEmails,
+            from: process.env.SENDGRID_FROM_EMAIL || 'noreply@teammove.com',
+            subject: `Invitation : ${event.name}`,
+            html: emailTemplates.eventInvitationEmail(
+              event.name,
+              new Date(event.date).toLocaleDateString('fr-FR'),
+              event.time,
+              event.location,
+              signupLink,
+              company.name
+            ),
+          };
 
-        await sgMail.sendMultiple(msg);
+          await sgMail.sendMultiple(msg);
+        } catch (emailError) {
+          console.error('Failed to send invitation emails:', emailError);
+        }
       }
 
       res.json(event);
@@ -304,23 +326,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const ride = await storage.createRide(data);
 
-      // Notifier les passagers en attente dans la même zone
-      const passengerRequests = await storage.getPassengerRequestsByEvent(data.eventId);
-      
-      for (const request of passengerRequests) {
-        if (!request.notified) {
-          // Créer une notification
-          await storage.createNotification({
-            recipientId: request.participantId,
-            recipientType: "participant",
-            type: "new_driver",
-            message: "Un nouveau conducteur est disponible pour votre trajet !",
-            metadata: { rideId: ride.id },
-          });
-          
-          await storage.updatePassengerRequest(request.id, { notified: true });
-        }
-      }
+      // Notifier automatiquement les passagers en attente dans la même zone (matching intelligent)
+      await notifyMatchingPassengers(ride.id, data.eventId);
 
       // Notifier via WebSocket
       const event = await storage.getEvent(data.eventId);
@@ -414,6 +421,109 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ===== VÉHICULES D'ÉVÉNEMENTS =====
+  
+  // Obtenir les véhicules d'un événement
+  app.get("/api/events/:eventId/vehicles", async (req, res) => {
+    try {
+      const eventVehicles = await storage.getEventVehiclesByEvent(req.params.eventId);
+      res.json(eventVehicles);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Ajouter un véhicule à un événement
+  app.post("/api/event-vehicles", requireAuth, checkPlanLimit("vehicles"), async (req, res) => {
+    try {
+      const data = insertEventVehicleSchema.parse(req.body);
+      
+      // Vérifier que le véhicule appartient à l'entreprise
+      const vehicle = await storage.getVehiclesByCompany((req as any).company.id);
+      const vehicleExists = vehicle.find(v => v.id === data.vehicleId);
+      
+      if (!vehicleExists) {
+        return res.status(404).json({ error: "Véhicule non trouvé" });
+      }
+
+      const eventVehicle = await storage.createEventVehicle(data);
+      res.json(eventVehicle);
+    } catch (error: any) {
+      res.status(400).json({ error: error.message });
+    }
+  });
+
+  // Mettre à jour un véhicule d'événement
+  app.patch("/api/event-vehicles/:id", requireAuth, async (req, res) => {
+    try {
+      const eventVehicle = await storage.updateEventVehicle(req.params.id, req.body);
+      res.json(eventVehicle);
+    } catch (error: any) {
+      res.status(400).json({ error: error.message });
+    }
+  });
+
+  // Supprimer un véhicule d'événement
+  app.delete("/api/event-vehicles/:id", requireAuth, async (req, res) => {
+    try {
+      await storage.deleteEventVehicle(req.params.id);
+      res.json({ success: true });
+    } catch (error: any) {
+      res.status(400).json({ error: error.message });
+    }
+  });
+
+  // ===== API ADRESSES =====
+  
+  // Recherche d'adresses françaises
+  app.get("/api/addresses/search", async (req, res) => {
+    try {
+      const { q } = req.query;
+      
+      if (!q || typeof q !== 'string') {
+        return res.status(400).json({ error: "Paramètre 'q' requis" });
+      }
+
+      const response = await fetch(`https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(q)}&limit=5`);
+      const data = await response.json();
+      
+      const addresses = data.features.map((feature: any) => ({
+        label: feature.properties.label,
+        name: feature.properties.name,
+        city: feature.properties.city,
+        postcode: feature.properties.postcode,
+        coordinates: feature.geometry.coordinates,
+      }));
+
+      res.json(addresses);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // ===== MATCHING AUTOMATIQUE =====
+  
+  // Trouver des trajets correspondants pour un passager
+  app.get("/api/events/:eventId/matching-rides", async (req, res) => {
+    try {
+      const { address, maxDistance } = req.query;
+      
+      if (!address || typeof address !== 'string') {
+        return res.status(400).json({ error: "Adresse requise" });
+      }
+
+      const matches = await findMatchingRides(
+        address,
+        req.params.eventId,
+        maxDistance ? parseInt(maxDistance as string) : 5
+      );
+
+      res.json(matches);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   // ===== NOTIFICATIONS =====
   
   // Obtenir les notifications
@@ -422,6 +532,84 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const company = (req as any).company;
       const notifications = await storage.getNotificationsByRecipient(company.id, "company");
       res.json(notifications);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Marquer une notification comme lue
+  app.patch("/api/notifications/:id/read", requireAuth, async (req, res) => {
+    try {
+      await storage.markNotificationAsRead(req.params.id);
+      res.json({ success: true });
+    } catch (error: any) {
+      res.status(400).json({ error: error.message });
+    }
+  });
+
+  // ===== GESTION DES RÉSERVATIONS PAR CONDUCTEURS =====
+  
+  // Accepter une réservation
+  app.patch("/api/bookings/:id/accept", async (req, res) => {
+    try {
+      const booking = await storage.updateBooking(req.params.id, { status: "confirmed" });
+      
+      // Notifier le passager
+      await storage.createNotification({
+        recipientId: booking.passengerId,
+        recipientType: "participant",
+        type: "booking_accepted",
+        message: "Votre réservation a été acceptée !",
+        metadata: { bookingId: booking.id },
+      });
+
+      res.json(booking);
+    } catch (error: any) {
+      res.status(400).json({ error: error.message });
+    }
+  });
+
+  // Refuser une réservation
+  app.patch("/api/bookings/:id/reject", async (req, res) => {
+    try {
+      const booking = await storage.updateBooking(req.params.id, { status: "cancelled" });
+      
+      // Notifier le passager
+      await storage.createNotification({
+        recipientId: booking.passengerId,
+        recipientType: "participant",
+        type: "booking_rejected",
+        message: "Votre réservation a été refusée",
+        metadata: { bookingId: booking.id },
+      });
+
+      res.json(booking);
+    } catch (error: any) {
+      res.status(400).json({ error: error.message });
+    }
+  });
+
+  // Obtenir les réservations d'un conducteur
+  app.get("/api/participants/:participantId/bookings", async (req, res) => {
+    try {
+      // Récupérer les trajets du conducteur
+      const participant = await storage.getParticipant(req.params.participantId);
+      if (!participant) {
+        return res.status(404).json({ error: "Participant non trouvé" });
+      }
+
+      // Récupérer tous les trajets du conducteur
+      const rides = await storage.getRidesByEvent(participant.eventId);
+      const participantRides = rides.filter(r => r.participantId === req.params.participantId);
+
+      // Récupérer toutes les réservations de ces trajets
+      const allBookings = [];
+      for (const ride of participantRides) {
+        const bookings = await storage.getBookingsByRide(ride.id);
+        allBookings.push(...bookings);
+      }
+
+      res.json(allBookings);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

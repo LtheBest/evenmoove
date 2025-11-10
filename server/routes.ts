@@ -124,29 +124,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json(companyWithoutPassword);
   });
 
-  // ===== STRIPE SUBSCRIPTIONS =====
+  // ===== STRIPE SUBSCRIPTIONS & BILLING =====
   
-  // Créer ou obtenir une subscription
+  // Créer une subscription avec Stripe Billing (Checkout)
   app.post("/api/stripe/create-subscription", requireAuth, async (req, res) => {
     try {
       const company = (req as any).company;
-      const { plan } = req.body;
+      const { plan, interval = 'month' } = req.body; // month ou year
 
       if (plan === "decouverte") {
         return res.status(400).json({ error: "Plan découverte gratuit" });
       }
 
-      // Prix Stripe pour chaque plan
-      const prices: Record<string, number> = {
-        essentiel: 25.99,
-        pro: 99.99, // À adapter
-        premium: 199.99, // À adapter
+      // Prix Stripe pour chaque plan (price_id à créer dans Stripe Dashboard)
+      const priceIds: Record<string, Record<string, string>> = {
+        essentiel: {
+          month: 'price_essentiel_monthly',
+          year: 'price_essentiel_yearly',
+        },
+        pro: {
+          month: 'price_pro_monthly',
+          year: 'price_pro_yearly',
+        },
+        premium: {
+          month: 'price_premium_monthly',
+          year: 'price_premium_yearly',
+        },
       };
 
       if (!company.stripeCustomerId) {
         const customer = await stripe.customers.create({
           email: company.email,
           name: company.name,
+          metadata: {
+            companyId: company.id,
+          },
         });
         
         await storage.updateCompany(company.id, {
@@ -155,18 +167,102 @@ export async function registerRoutes(app: Express): Promise<Server> {
         company.stripeCustomerId = customer.id;
       }
 
-      // Créer un PaymentIntent pour l'abonnement
-      const paymentIntent = await stripe.paymentIntents.create({
-        amount: Math.round(prices[plan] * 100),
-        currency: "eur",
+      // Créer une session Stripe Checkout pour l'abonnement
+      const session = await stripe.checkout.sessions.create({
         customer: company.stripeCustomerId,
+        payment_method_types: ['card'],
+        mode: 'subscription',
+        line_items: [
+          {
+            price: priceIds[plan][interval],
+            quantity: 1,
+          },
+        ],
+        success_url: `${process.env.BASE_URL || 'http://localhost:5000'}/dashboard?subscription=success`,
+        cancel_url: `${process.env.BASE_URL || 'http://localhost:5000'}/dashboard?subscription=cancelled`,
         metadata: {
           companyId: company.id,
           plan: plan,
         },
       });
 
-      res.json({ clientSecret: paymentIntent.client_secret });
+      res.json({ sessionId: session.id, url: session.url });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Webhook Stripe pour gérer les événements (paiements, annulations, etc.)
+  app.post("/api/stripe/webhook", async (req, res) => {
+    const sig = req.headers['stripe-signature'];
+    const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+
+    if (!sig || !webhookSecret) {
+      return res.status(400).send('Webhook signature missing');
+    }
+
+    let event;
+
+    try {
+      event = stripe.webhooks.constructEvent(req.body, sig, webhookSecret);
+    } catch (err: any) {
+      console.error('Webhook signature verification failed:', err.message);
+      return res.status(400).send(`Webhook Error: ${err.message}`);
+    }
+
+    // Gérer les différents types d'événements
+    switch (event.type) {
+      case 'checkout.session.completed':
+        const session = event.data.object;
+        // Mettre à jour l'abonnement de l'entreprise
+        if (session.metadata?.companyId) {
+          await storage.updateCompany(session.metadata.companyId, {
+            plan: session.metadata.plan,
+            stripeSubscriptionId: session.subscription as string,
+          });
+        }
+        break;
+
+      case 'customer.subscription.deleted':
+        // Passer au plan gratuit en cas d'annulation
+        const subscription = event.data.object;
+        // TODO: Trouver l'entreprise par subscription ID et passer en plan découverte
+        break;
+
+      case 'invoice.payment_succeeded':
+        // Paiement réussi - générer et envoyer la facture PDF
+        const invoice = event.data.object;
+        // TODO: Générer facture PDF et envoyer par email
+        break;
+
+      case 'invoice.payment_failed':
+        // Paiement échoué - notifier l'entreprise
+        const failedInvoice = event.data.object;
+        // TODO: Envoyer notification
+        break;
+
+      default:
+        console.log(`Unhandled event type ${event.type}`);
+    }
+
+    res.json({ received: true });
+  });
+
+  // Obtenir le portail client Stripe (pour gérer l'abonnement)
+  app.post("/api/stripe/customer-portal", requireAuth, async (req, res) => {
+    try {
+      const company = (req as any).company;
+
+      if (!company.stripeCustomerId) {
+        return res.status(400).json({ error: "Aucun abonnement actif" });
+      }
+
+      const session = await stripe.billingPortal.sessions.create({
+        customer: company.stripeCustomerId,
+        return_url: `${process.env.BASE_URL || 'http://localhost:5000'}/dashboard`,
+      });
+
+      res.json({ url: session.url });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

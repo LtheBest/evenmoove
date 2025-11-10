@@ -62,6 +62,12 @@ export interface IStorage {
   updateVehicle(id: string, data: Partial<Vehicle>): Promise<Vehicle>;
   deleteVehicle(id: string): Promise<void>;
   
+  // Event Vehicles
+  getEventVehiclesByEvent(eventId: string): Promise<EventVehicle[]>;
+  createEventVehicle(eventVehicle: InsertEventVehicle): Promise<EventVehicle>;
+  updateEventVehicle(id: string, data: Partial<EventVehicle>): Promise<EventVehicle>;
+  deleteEventVehicle(id: string): Promise<void>;
+  
   // Notifications
   getNotificationsByRecipient(recipientId: string, recipientType: string): Promise<Notification[]>;
   createNotification(notification: InsertNotification): Promise<Notification>;

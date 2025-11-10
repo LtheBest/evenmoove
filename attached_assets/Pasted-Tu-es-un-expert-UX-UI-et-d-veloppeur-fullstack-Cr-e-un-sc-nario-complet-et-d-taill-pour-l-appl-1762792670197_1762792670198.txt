@@ -1,0 +1,152 @@
+Tu es un expert UX/UI et développeur fullstack. Crée un **scénario complet et détaillé** pour l’application TEAMMOVE, en incluant **toutes les fonctionnalités suivantes** :
+
+---
+
+### 1. Contexte global
+- TEAMMOVE est une plateforme pour **entreprises** qui veulent piloter leurs **événements** et gérer le **covoiturage** entre participants.
+- Les utilisateurs peuvent être :
+  - **Entreprises** : créent et gèrent événements, véhicules, participants
+  - **Participants** : peuvent être **conducteurs** ou **passagers**
+- Les entreprises peuvent mettre à disposition des véhicules (plans Pro & Premium)
+- Notifications temps réel, emails transactionnels (SendGrid), paiement abonnements Stripe
+
+---
+
+### 2. Scénarios utilisateurs principaux
+
+#### 🔹 A. Inscription et connexion entreprise
+1. L’entreprise visite le site TEAMMOVE
+2. Choisit de **s’inscrire** ou **se connecter**
+3. Inscription :
+   - Sélection type d’entreprise (Club/PME/Grande entreprise)
+   - Choix plan abonnement (Découverte/Essentiel/Pro/Premium)
+   - Saisie nom, email, téléphone, mot de passe
+   - Acceptation des CGU
+4. Connexion :
+   - Saisie email + mot de passe
+5. Après connexion → **Dashboard entreprise**
+
+---
+
+#### 🔹 B. Création et gestion d’événement
+1. Entreprise clique sur “Créer un événement”
+2. Saisie :
+   - Nom, type (ponctuel ou récurrent), date, heure, durée, adresse
+   - Ajout emails participants
+3. Possibilité de mettre **des véhicules à disposition** (Pro/Premium)
+4. Génération automatique :
+   - Lien public
+   - QR code
+5. Invitations envoyées automatiquement via **SendGrid**
+6. Vue d’ensemble : nombre de conducteurs, passagers, places disponibles
+
+---
+
+#### 🔹 C. Inscription participants
+**Via lien/QR/email** :
+1. Participant arrive sur page publique
+2. Affiche :
+   - Nom entreprise
+   - Nom événement
+   - Date / heure / adresse
+3. Remplit :
+   - Nom, prénom, email
+   - Type : conducteur ou passager
+
+**Cas conducteur** :
+- Saisie trajet : départ, destination, date/heure, nombre de places, rémunération oui/non ( si oui Paiement direct entre participants (espèces, Lydia, wero…))
+- Possibilité d’accepter/refuser passagers
+- Notifications temps réel et email confirmation
+
+**Cas passager** :
+- Saisie adresse de départ
+- Si conducteurs disponibles dans la zone → liste affichée → possibilité de réserver
+- **Cas spécial** : aucun conducteur inscrit
+  - Message affiché : “Pas encore de conducteur dans votre zone. Vous serez alerté dès qu’un conducteur s’inscrira.”
+  - Stockage en DB de la demande passager
+  - Notification automatique aux conducteurs futurs dans cette zone
+
+---
+
+#### 🔹 D. Notifications et communication
+1. Socket.io → notifications temps réel dans le dashboard
+2. Toastify → alertes utilisateur
+3. Email digest / confirmations / rappels via SendGrid
+4. Chat support intégré avec **Tawk.to**
+5. Messagerie interne pour communication conducteur ↔ passager ↔ entreprise
+
+---
+
+#### 🔹 E. Gestion véhicules (Entreprise / Conducteur)
+1. Entreprise : ajouter véhicules (type, nombre de places, conducteur assigné)
+2. Conducteur : créer trajet
+3. Matching automatique :
+   - Passagers voient tous les trajets disponibles dans leur zone
+   - Mise à jour temps réel si nouveau conducteur ou véhicule ajouté
+
+---
+
+#### 🔹 F. Dashboard entreprise
+1. Vue d’ensemble : total événements, conducteurs, passagers, places disponibles
+2. Gestion :
+   - Événements : créer / éditer / supprimer
+   - Véhicules : ajouter / modifier
+   - Participants : liste / invitations / notifications
+3. Paramètres :
+   - Modifier logo, thème clair/sombre
+   - Changer plan abonnement via Stripe
+4. Rappels programmés 24h avant événements
+
+---
+
+#### 🔹 G. Dashboard admin TEAMMOVE
+1. Liste entreprises inscrites
+2. Activation/désactivation fonctionnalités
+3. Upgrade plan temporaire
+4. Envoi messages groupés
+5. Statistiques globales
+6. Export rapports CSV/PDF
+7. Suppression compte entreprise
+
+---
+
+### 3. Plans d’abonnement (résumé)
+| Plan | Événements/an | Participants max | Fonctions incluses | Prix |
+|------|----------------|-----------------|------------------|------|
+| Découverte | 2 | 20 | Reporting basique | 0 € |
+| Essentiel | 10 | 500 | Notifications, support standard | 25,99 €/mois |
+| Pro | Illimité | 5 000 | CRM, stats avancées, logo custom, gestion véhicules | Sur devis |
+| Premium | Illimité | 10 000+ | Marque blanche, intégrations, support dédié | Sur devis |
+
+---
+
+### 4. Cas particuliers à inclure
+1. Passager inscrit avant conducteur → stock en DB, notification aux conducteurs futurs
+2. Conducteur accepte/refuse passagers
+3. Email batch digest pour limiter consommation SendGrid
+4. Notifications temps réel via Socket.io
+5. QR code dynamique pour chaque événement
+6. Responsive design mobile/tablette/desktop
+
+---
+
+### 5. Format attendu
+- Scénario complet, chronologique
+- Inclure **tous les flux utilisateurs** : entreprise, conducteur, passager, admin
+- Décrire **interactions front → back** (ex : inscription → DB → notifications → emails)
+- Décrire **messages système et alertes pour chaque étape**
+   Authentification entreprise je souhaite un système custom avec JWT, afin de garder un contrôle total sur les permissions (inscription, connexion, gestion de profil)
+Système d'abonnements avec Stripe (4 plans : Découverte, Essentiel, Pro, Premium) et gestion des paiements récurrents
+Création et gestion d'événements (ponctuels/récurrents) avec génération automatique de liens publics et QR codes
+Inscription participants via lien public : choix conducteur/passager avec formulaire adapté selon le rôle
+Gestion des trajets conducteurs (départ, destination, places disponibles, rémunération optionnelle)
+Système de réservation passagers avec matching automatique par zone géographique
+Notifications temps réel avec Socket.io pour les mises à jour d'événements, réservations et nouveaux trajets
+Envoi d'emails transactionnels via SendGrid (confirmations, invitations, rappels 24h avant événements)
+Dashboard entreprise avec vue d'ensemble (événements, conducteurs, passagers, places disponibles)
+Gestion des véhicules d'entreprise (ajout, assignation conducteur) pour plans Pro et Premium
+Messagerie interne entre conducteurs, passagers et entreprises
+Système d'alerte pour passagers sans conducteur dans leur zone (stockage demande + notification conducteurs futurs)
+Interface responsive avec thème clair/sombre personnalisable
+Chat support intégré avec Tawk.to pour assistance en direct
+Page d'inscription participants affichant informations entreprise et événement

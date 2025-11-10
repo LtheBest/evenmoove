@@ -1,3 +1,5 @@
+import { useLocation } from "wouter";
+import { useAuth } from "@/lib/auth";
 import {
   Sidebar,
   SidebarContent,
@@ -16,51 +18,38 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Calendar, Users, Car, MessageSquare, Settings, CreditCard, ChevronUp, LogOut } from "lucide-react";
+import { Calendar, Users, Car, MessageSquare, Settings, CreditCard, ChevronUp, LogOut, LayoutDashboard } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 
 const menuItems = [
   {
     title: "Tableau de bord",
-    url: "#dashboard",
-    icon: Calendar,
-  },
-  {
-    title: "Événements",
-    url: "#events",
-    icon: Calendar,
-  },
-  {
-    title: "Participants",
-    url: "#participants",
-    icon: Users,
+    url: "/dashboard",
+    icon: LayoutDashboard,
   },
   {
     title: "Véhicules",
-    url: "#vehicles",
+    url: "/vehicles",
     icon: Car,
-  },
-  {
-    title: "Messages",
-    url: "#messages",
-    icon: MessageSquare,
-  },
-];
-
-const settingsItems = [
-  {
-    title: "Paramètres",
-    url: "#settings",
-    icon: Settings,
-  },
-  {
-    title: "Abonnement",
-    url: "#subscription",
-    icon: CreditCard,
   },
 ];
 
 export function AppSidebar() {
+  const [, navigate] = useLocation();
+  const { company, logout } = useAuth();
+
+  const handleLogout = () => {
+    logout();
+    navigate("/auth/login");
+  };
+
+  const companyInitials = company?.name
+    .split(" ")
+    .map((word) => word[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2) || "TM";
+
   return (
     <Sidebar>
       <SidebarHeader className="border-b p-4">
@@ -70,7 +59,7 @@ export function AppSidebar() {
           </div>
           <div>
             <div className="font-semibold">TEAMMOVE</div>
-            <div className="text-xs text-muted-foreground">TechCorp France</div>
+            <div className="text-xs text-muted-foreground">{company?.name || "Entreprise"}</div>
           </div>
         </div>
       </SidebarHeader>
@@ -93,24 +82,6 @@ export function AppSidebar() {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-
-        <SidebarGroup>
-          <SidebarGroupLabel>Configuration</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {settingsItems.map((item) => (
-                <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton asChild>
-                    <a href={item.url} data-testid={`sidebar-${item.title.toLowerCase()}`}>
-                      <item.icon className="h-4 w-4" />
-                      <span>{item.title}</span>
-                    </a>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
       </SidebarContent>
 
       <SidebarFooter>
@@ -120,21 +91,17 @@ export function AppSidebar() {
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton data-testid="button-user-menu">
                   <Avatar className="h-8 w-8">
-                    <AvatarFallback>AD</AvatarFallback>
+                    <AvatarFallback>{companyInitials}</AvatarFallback>
                   </Avatar>
                   <div className="flex-1 text-left">
-                    <div className="text-sm font-medium">Admin</div>
-                    <div className="text-xs text-muted-foreground">Plan Essentiel</div>
+                    <div className="text-sm font-medium">{company?.name}</div>
+                    <div className="text-xs text-muted-foreground capitalize">Plan {company?.plan}</div>
                   </div>
                   <ChevronUp className="h-4 w-4" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent side="top" className="w-56">
-                <DropdownMenuItem data-testid="menu-profile">
-                  <Settings className="mr-2 h-4 w-4" />
-                  Profil
-                </DropdownMenuItem>
-                <DropdownMenuItem data-testid="menu-logout">
+                <DropdownMenuItem data-testid="menu-logout" onClick={handleLogout}>
                   <LogOut className="mr-2 h-4 w-4" />
                   Déconnexion
                 </DropdownMenuItem>

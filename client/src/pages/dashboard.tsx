@@ -1,3 +1,7 @@
+import { useEffect } from "react";
+import { useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/lib/auth";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { DashboardStats } from "@/components/dashboard-stats";
@@ -5,44 +9,37 @@ import { EventCard } from "@/components/event-card";
 import { CreateEventDialog } from "@/components/create-event-dialog";
 import { NotificationCenter } from "@/components/notification-center";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Search } from "lucide-react";
-
-const events = [
-  {
-    title: "Séminaire annuel 2025",
-    type: "ponctuel" as const,
-    date: "15 mars 2025",
-    time: "09:00",
-    location: "Centre de Conférences, Paris",
-    participants: 45,
-    drivers: 8,
-    availableSeats: 12,
-  },
-  {
-    title: "Réunion hebdomadaire",
-    type: "récurrent" as const,
-    date: "Tous les lundis",
-    time: "14:00",
-    location: "Siège social, Lyon",
-    participants: 12,
-    drivers: 3,
-    availableSeats: 5,
-  },
-  {
-    title: "Team Building Q1",
-    type: "ponctuel" as const,
-    date: "20 avril 2025",
-    time: "10:00",
-    location: "Parc Aventure, Fontainebleau",
-    participants: 68,
-    drivers: 15,
-    availableSeats: 22,
-  },
-];
+import { Search, Loader2 } from "lucide-react";
+import type { Event } from "@shared/schema";
 
 export default function Dashboard() {
+  const [, navigate] = useLocation();
+  const { company, isLoading: authLoading } = useAuth();
+
+  const { data: events, isLoading: eventsLoading } = useQuery<Event[]>({
+    queryKey: ["/api/events"],
+    enabled: !!company,
+  });
+
+  useEffect(() => {
+    if (!authLoading && !company) {
+      navigate("/auth/login");
+    }
+  }, [authLoading, company, navigate]);
+
+  if (authLoading) {
+    return (
+      <div className="h-screen flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!company) {
+    return null;
+  }
+
   const style = {
     "--sidebar-width": "16rem",
     "--sidebar-width-icon": "3rem",
@@ -87,15 +84,36 @@ export default function Dashboard() {
             <div>
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-2xl font-semibold">Événements à venir</h2>
-                <Button variant="ghost" data-testid="button-view-all-events">
-                  Voir tout
-                </Button>
               </div>
-              <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                {events.map((event) => (
-                  <EventCard key={event.title} {...event} />
-                ))}
-              </div>
+              
+              {eventsLoading ? (
+                <div className="flex items-center justify-center py-12">
+                  <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                </div>
+              ) : events && events.length > 0 ? (
+                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                  {events.map((event) => (
+                    <EventCard 
+                      key={event.id} 
+                      title={event.name}
+                      type={event.type as "ponctuel" | "récurrent"}
+                      date={new Date(event.date).toLocaleDateString('fr-FR')}
+                      time={event.time}
+                      location={event.location}
+                      participants={0}
+                      drivers={0}
+                      availableSeats={0}
+                      eventId={event.id}
+                      publicLink={event.publicLink}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-12 text-muted-foreground">
+                  <p>Aucun événement créé pour le moment</p>
+                  <p className="text-sm mt-2">Créez votre premier événement pour commencer</p>
+                </div>
+              )}
             </div>
           </main>
         </div>

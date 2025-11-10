@@ -3,6 +3,7 @@ import { LandingHero } from "@/components/landing-hero";
 import { FeaturesSection } from "@/components/features-section";
 import { PricingSection } from "@/components/pricing-section";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { Link } from "wouter";
 
 export default function Landing() {
   return (
@@ -17,10 +18,10 @@ export default function Landing() {
           </div>
           <div className="flex items-center gap-4">
             <Button variant="ghost" asChild data-testid="button-nav-login">
-              <a href="#auth">Connexion</a>
+              <Link href="/auth/login">Connexion</Link>
             </Button>
             <Button asChild data-testid="button-nav-signup">
-              <a href="#auth">S'inscrire</a>
+              <Link href="/auth/register">S'inscrire</Link>
             </Button>
             <ThemeToggle />
           </div>
@@ -40,8 +41,8 @@ export default function Landing() {
             <p className="text-lg mb-8 opacity-90">
               Rejoignez les entreprises qui font confiance à TEAMMOVE
             </p>
-            <Button size="lg" variant="secondary" data-testid="button-cta-start">
-              Commencer gratuitement
+            <Button size="lg" variant="secondary" asChild data-testid="button-cta-start">
+              <Link href="/auth/register">Commencer gratuitement</Link>
             </Button>
           </div>
         </div>
